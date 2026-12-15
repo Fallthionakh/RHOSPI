@@ -782,7 +782,7 @@ PAGES.agent=()=>{
  <div class="card"><h2>Corrections de pointage</h2>${table(['Jour','Avant','Après','Motif','Par'],cor.map(c=>`<tr><td>${c.date}</td><td>${c.avant.absent?'absent':hm(c.avant.arr)+' → '+hm(c.avant.dep)}</td><td>${hm(c.apres.arr)} → ${hm(c.apres.dep)}</td><td>${esc(c.motif)}</td><td>${esc(c.par)}</td></tr>`),'Aucune correction.')}</div></div>`;
 };
 
-PAGES.services=()=>`<div class="head"><div><h1>Services</h1><div class="sub">Établissement → pôle → service</div></div><span class="sp"></span>${can('config')?'<button class="btn" data-act="newSvc">Nouveau service</button>':''}</div>
+PAGES.services=()=>`<div class="head"><div><h1>Services</h1><div class="sub">Établissement → pôle → service</div></div><span class="sp"></span>${can('svc')?'<button class="btn" data-act="newSvc">Nouveau service</button>':''}</div>
  <div class="card">${table(['Code','Service','Type','Pôle','Responsable','Major','Effectif réel / théorique','Minimum par vacation','Règles et vacations','Statut','Actions'],DB.services.map(s=>{const n=actifs([s.id]).length;return`<tr><td>${esc(s.code)}</td><td><b>${esc(s.nom)}</b></td><td>${esc(s.type)}</td><td>${esc(s.pole)}</td><td>${esc(nomA(ag(s.chef)))}</td><td>${esc(nomA(ag(s.major)))}</td><td><span class="pill ${n<s.theorique?'warn':'ok'}">${n} / ${s.theorique}</span></td><td>${s.min}</td><td>${aPropre(s.id)?'<span class="pill info">propres au service</span>':'<span class="sub">établissement</span>'}</td><td>${s.actif?'<span class="pill ok">actif</span>':'<span class="pill mute">inactif</span>'}</td><td>${ed('svc',s.id)}</td></tr>`}))}</div>`;
 PAGES.postes=()=>`<div class="head"><div><h1>Catégories et postes</h1><div class="sub">Catégories socio-professionnelles et postes occupés par les agents</div></div></div>
  <div class="grid two"><div class="card"><div class="head" style="margin-bottom:12px"><h2>Catégories socio-professionnelles</h2><span class="sp"></span>${can('config')?'<button class="btn s" data-act="newPoste">Nouvelle catégorie</button>':''}</div>${table(['Code','Intitulé','Catégorie','Corps','Agents','Actions'],DB.postes.map(p=>`<tr><td>${esc(p.code)}</td><td><b>${esc(p.nom)}</b></td><td>${esc(p.categorie||'—')}</td><td>${esc(p.corps||'—')}</td><td>${DB.agents.filter(a=>a.posteId===p.id).length}</td><td>${ed('cat',p.id)}</td></tr>`))}</div>
@@ -1024,7 +1024,7 @@ const ACT={
   if(n)return toast(`Cette vacation est encore programmée ${n} fois à partir d'aujourd'hui. Modifiez d'abord le planning.`,'err');
   v.actif=false;audit('Vacation retirée',v.nom);save();toast('Vacation retirée de la liste. Les plannings passés la conservent.','ok');render()},
  addVac:()=>{const code=val('v_code').trim().toUpperCase(),nom=val('v_nom').trim(),debut=val('v_deb'),fin=val('v_fin'),travail=val('v_trav')==='1',sid=val('v_svc');
-  if(sid==='__add__'||(sid?!scope().includes(sid):S.profil.role!=='superadmin'))return toast('Choisissez un service de votre périmètre.','err');
+  if(sid==='__add__'||(sid?!scope().includes(sid):!['superadmin','directeur','rh'].includes(S.profil.role)))return toast('Choisissez un service de votre périmètre.','err');
   if(!/^[A-Z0-9]{1,3}$/.test(code))return toast('Le code doit comporter 1 à 3 lettres ou chiffres.','err');if(!nom)return toast('Indiquez le nom de la vacation.','err');
   if(DB.vacations.some(v=>v.code===code))return toast(`Le code ${code} est déjà utilisé. Choisissez-en un autre.`,'err');
   if(travail&&(!debut||!fin))return toast('Indiquez les heures de début et de fin.','err');
@@ -3459,6 +3459,54 @@ EDIT.agent.check=v=>mailOk((v.email||'').trim())?agCURG(v):'L\'adresse électron
 IX_F.push(['adresse','Adresse de résidence',/^(adresse|adresse de residence|domicile|residence)$/],['urgNom','Contact d\'urgence (nom)',/^(contact d urgence|personne a contacter|personne a prevenir|contact urgence|nom contact d urgence)$/],['urgTel','Contact d\'urgence (téléphone)',/^(telephone d urgence|tel urgence|telephone contact d urgence|tel contact d urgence|numero d urgence)$/],['urgLien','Contact d\'urgence (lien)',/^(lien|lien de parente|lien avec l agent)$/]);
 IX_AG.push(['email','Adresse électronique',a=>a.email||''],['adresse','Adresse de résidence',a=>a.adresse||''],['urg','Contact d\'urgence',a=>[a.urgNom,a.urgLien,a.urgTel].filter(Boolean).join(' · ')]);
 Object.assign(SV_CH,{adresse:'Adresse de résidence',urgNom:'Contact d\'urgence',urgLien:'Lien du contact d\'urgence',urgTel:'Téléphone du contact d\'urgence'});
+
+/* ============ Paramètres selon le profil : structures, structure, services, compte ============ */
+['directeur','rh','saf','major','agent'].forEach(r=>{if(!ROLES[r].menu.includes('params'))ROLES[r].menu.push('params')});
+CAN.svc=['superadmin','directeur','rh','saf'];EDIT.svc.can='svc';
+const PR_LIB={structures:'Structures',structure:'Ma structure',services:'Services',compte:'Mon compte'};
+function prTabs(){const r=S.profil.role;return r==='superadmin'?['structures','structure','services','compte']:['directeur','rh'].includes(r)?['structure','services','compte']:['saf','chef','major'].includes(r)?['services','compte']:['compte']}
+function prLib(t){const r=S.profil.role;return t==='services'&&['chef','major'].includes(r)?'Mon service':t==='services'&&r!=='superadmin'?'Services de la structure':PR_LIB[t]}
+const PR_DESC={structures:'Créer et ouvrir les structures (hôpitaux, centres, entreprises). Réservé au super administrateur.',structure:'Identité de la structure, règles par défaut, congés, paie, gardes et comptes d\'accès.',services:'Règles de présence et horaires des vacations propres à chaque service.',compte:'Votre identité, votre photo et votre mot de passe.'};
+const paramsTOUT=PAGES.params;
+function prSans(h){return h.replace(/^\s*<div class="head"><div><h1>Paramètres<\/h1>[\s\S]*?<\/select><\/label><\/div>/,'')}
+PAGES.params=()=>{const T=prTabs();if(!T.includes(S.pTab))S.pTab=T.includes('structure')?'structure':T.includes('services')?'services':'compte';const t=S.pTab,vrai=S.profil;let corps='';
+ if(t==='structures'){let o=orgCarte();const i=o.indexOf('<h3 style="margin:16px 0 6px">Organisations');o='<div class="card"><div class="head" style="margin-bottom:10px"><h2>Structures</h2><span class="sp"></span><span class="sub">Structure ouverte : <b>'+esc(DB.etab)+'</b></span></div>'+o.slice(i);
+  if(CL)o=o.replace('Organisations gérées sur cet appareil','Structures auxquelles vous avez accès').replace(/<button class="btn r s" data-act="orgSuppr"[^>]*>Supprimer<\/button>/g,'');
+  corps=o.replace(/Nouvelle organisation ou entreprise/,'Nouvelle structure').replace('Chaque organisation a ses propres','Chaque structure a ses propres').replace(/Organisations gérées sur cet appareil/,'Structures gérées sur cet appareil')+`<div class="card"><h2>Rôles et périmètres</h2>${table(['Profil','Accès','Paramètres'],[['Super administrateur','Toutes les structures','Crée les structures ; accès à tout'],['Directeur','Sa structure','Paramétrage de la structure et comptes d\'accès'],['Chef RH','Sa structure','Paramétrage de la structure et comptes d\'accès'],['Chef SAF','Les services de sa structure','Paramétrage des services'],['Chef de service / Major','Son service','Paramétrage de son service'],['Agent','Son compte','Identité, photo, mot de passe']].map(r=>`<tr><td><b>${r[0]}</b></td><td>${r[1]}</td><td>${r[2]}</td></tr>`))}</div>`}
+ else if(t==='structure'){S.pSvc='';S.profil={...vrai,role:'superadmin'};let h;try{h=paramsTOUT()}finally{S.profil=vrai}
+  h=prSans(h).replace(/<h3 style="margin:16px 0 6px">Organisations[\s\S]*?Créer et ouvrir<\/button><\/div><\/div>/,'').replace('<h2>Organisation</h2>','<h2>Identité de la structure</h2>');
+  if(vrai.role!=='superadmin')h=h.replace(/<label class="btn r s">Restaurer une sauvegarde<input[^>]*><\/label>/g,'');corps=h}
+ else if(t==='services'){const sc=scope();if(!S.pSvc||!sc.includes(S.pSvc))S.pSvc=sc[0];if(!S.pSvc)corps='<div class="empty">Aucun service dans votre périmètre.</div>';
+  else{const h=paramsTOUT(),m=h.match(/<label class="field">Paramétrage pour<select[\s\S]*?<\/select><\/label>/);corps=(m?`<div class="row" style="margin-bottom:12px">${m[0].replace('<option value="">Établissement (valeurs par défaut)</option>','').replace('Paramétrage pour','Service')}</div>`:'')+prSans(h)}}
+ else corps=prCompte();
+ return`<div class="head"><div><h1>Paramètres</h1><div class="sub">${esc(PR_DESC[t])}</div></div><span class="sp"></span><span class="pill info">${esc(ROLES[vrai.role].nom)}</span></div>
+ ${T.length>1?`<div class="row" style="gap:8px;margin-bottom:14px" role="tablist">${T.map(x=>`<button class="btn${x===t?'':' g'}" role="tab" aria-selected="${x===t}" data-act="prTab" data-t="${x}">${esc(prLib(x))}</button>`).join('')}</div>`:''}${corps}`};
+ACT.prTab=d=>{S.pTab=d.t;render()};
+const URGL=typeof URG_LIENS!=='undefined'?URG_LIENS:['Conjoint(e)','Père','Mère','Autre'];
+function prCompte(){const a=S.profil.agentId&&ag(S.profil.agentId),email=CL&&CL.sess?CL.sess.email:'';const f=(k,l,v,t='text')=>`<label class="field">${l}<input id="mc_${k}" type="${t}" value="${esc(v||'')}"></label>`;
+ const ident=a?`<div class="card"><div class="head" style="margin-bottom:12px"><h2>Mon identité</h2></div>
+ <div class="row" style="gap:16px;align-items:center;margin-bottom:14px">${avatar(a).replace('class="avatar"','class="avatar" style="width:84px;height:84px;font-size:26px"')}<div><b style="font-size:18px">${esc(nomA(a))}</b><div class="sub">Matricule ${esc(a.mat)} · ${esc(svc(a.serviceId).nom)} · ${esc(fnom(a))}</div>
+ <div class="row" style="margin-top:8px"><label class="btn g s">${a.photo?'Changer ma photo':'Ajouter ma photo'}<input type="file" accept="image/*" data-chg="monPhoto" hidden></label>${a.photo?'<button class="btn r s" data-act="monPhotoDel">Retirer</button>':''}</div></div></div>
+ <div class="form">${f('tel','Téléphone',a.tel,'tel')}${f('email','Adresse électronique',a.email,'email')}${f('adresse','Adresse de résidence',a.adresse)}</div>
+ <h3 style="margin:14px 0 8px">Personne à contacter en cas d'urgence</h3><div class="form">${f('urgNom','Prénom et nom',a.urgNom)}<label class="field">Lien avec moi<select id="mc_urgLien"><option value="">—</option>${URGL.map(x=>`<option${x===a.urgLien?' selected':''}>${esc(x)}</option>`).join('')}</select></label>${f('urgTel','Téléphone',a.urgTel,'tel')}</div>
+ <div class="row" style="margin-top:12px"><button class="btn" data-act="monProfilOk">Enregistrer</button><span class="sub">Nom, matricule, service et poste sont tenus par le service RH : pour les corriger, faites une réclamation.</span></div></div>`
+ :`<div class="card"><h2>Mon identité</h2><dl class="fiche"><div><dt>Nom</dt><dd>${esc(S.profil.nom||'—')}</dd></div><div><dt>Profil</dt><dd>${esc(ROLES[S.profil.role].nom)}</dd></div><div><dt>Adresse de connexion</dt><dd>${esc(email||'—')}</dd></div></dl><div class="sub" style="margin-top:8px">Ce compte n'est pas relié à une fiche agent. Le nom se modifie dans Paramètres → Ma structure → Comptes d'accès.</div></div>`;
+ const mdp=`<div class="card"><h2>Mot de passe</h2>${CL&&CL.sess?`<div class="sub" style="margin-bottom:10px">Connexion : <b>${esc(email)}</b>. Au moins 8 caractères.</div><div class="form"><label class="field">Mot de passe actuel<input type="password" id="mc_mdp0" autocomplete="current-password"></label><label class="field">Nouveau mot de passe<input type="password" id="mc_mdp1" autocomplete="new-password"></label><label class="field">Confirmer le nouveau mot de passe<input type="password" id="mc_mdp2" autocomplete="new-password"></label></div><div class="row" style="margin-top:12px"><button class="btn" data-act="monMdpOk">Changer mon mot de passe</button></div>`:'<div class="sub">Le mot de passe se change sur la version en ligne de l\'application, une fois connecté avec votre adresse e-mail.</div>'}</div>`;
+ return`<div class="grid two" style="align-items:start">${ident}${mdp}</div>`}
+const prMail=v=>!v||/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v);
+async function prEnregistrer(ch){const a=ag(S.profil.agentId);if(!a)return false;
+ if(CL&&CL.ready&&S.profil.role==='agent'){try{const d=await clRpc('rh_mon_profil',{p_org:CL.org,p_champs:ch});Object.assign(a,ch);const k='a:agents'+CL_SEP+a.id;CL.last.set(k,JSON.stringify(a));if(d&&typeof d==='object')Object.assign(a,d)}catch(e){toast(e.message,'err');return false}
+  save();return true}
+ Object.assign(a,ch);audit('Compte modifié par l\'agent',nomA(a));save();return true}
+ACT.monProfilOk=async()=>{const g=k=>(document.getElementById('mc_'+k)||{}).value||'',ch={};['tel','email','adresse','urgNom','urgLien','urgTel'].forEach(k=>ch[k]=g(k).trim());
+ if(!prMail(ch.email))return toast('L\'adresse électronique n\'est pas valide.','err');if(await prEnregistrer(ch)){toast('Vos informations sont enregistrées.','ok');render()}};
+CHG.monPhoto=async el=>{const f=el.files[0];if(!f)return;let p;try{p=await photoFrom(f)}catch(e){return toast('Cette image n\'a pas pu être lue. Choisissez un fichier JPG ou PNG.','err')}if(await prEnregistrer({photo:p})){toast('Photo enregistrée.','ok');render()}};
+ACT.monPhotoDel=async()=>{if(await prEnregistrer({photo:''})){toast('Photo retirée.','ok');render()}};
+ACT.monMdpOk=async()=>{const g=k=>(document.getElementById('mc_'+k)||{}).value||'',m0=g('mdp0'),m1=g('mdp1'),m2=g('mdp2');
+ if(!m0)return toast('Indiquez votre mot de passe actuel.','err');if(m1.length<8)return toast('Le nouveau mot de passe doit comporter au moins 8 caractères.','err');if(m1!==m2)return toast('La confirmation ne correspond pas au nouveau mot de passe.','err');if(m1===m0)return toast('Choisissez un mot de passe différent de l\'actuel.','err');
+ try{await clAuth({email:CL.sess.email,password:m0},'password')}catch(e){return toast('Le mot de passe actuel est incorrect.','err')}
+ try{await clApi('/auth/v1/user',{method:'PUT',body:{password:m1}})}catch(e){return toast('Le mot de passe n\'a pas pu être changé : '+e.message,'err')}
+ audit('Mot de passe changé',who());save();['mdp0','mdp1','mdp2'].forEach(k=>{const e=document.getElementById('mc_'+k);if(e)e.value=''});toast('Mot de passe changé. Utilisez-le à votre prochaine connexion.','ok')};
 
 function init(){
  load();S.profil=profils()[0];
