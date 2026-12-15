@@ -1,0 +1,21 @@
+from playwright.sync_api import sync_playwright
+import pathlib
+html=pathlib.Path('/home/claude/pointview/index.html').resolve().as_uri()
+with sync_playwright() as p:
+    b=p.chromium.launch(executable_path='/usr/bin/google-chrome');pg=b.new_page(viewport={'width':1366,'height':900});errs=[];pg.on('pageerror',lambda e:errs.append(str(e)))
+    pg.goto(html);pg.wait_for_timeout(800)
+    pg.evaluate("S.popPaieVu=true;closeModal();S.profil=profils().find(x=>x.role==='superadmin');S.page='params';S.pTab='structures';render()")
+    pg.click('[data-act=rlDesigner][data-r=chef]');pg.wait_for_timeout(200)
+    ag=pg.evaluate("(()=>{const a=DB.agents.find(a=>a.serviceId==='MAT'&&a.id!==svc('MAT').chef);return nomA(a)})()")
+    pg.fill('#rl_ag',ag);pg.locator('#rl_ag').dispatch_event('change');pg.wait_for_timeout(150)
+    print('service proposé',pg.eval_on_selector('#rl_svc','e=>e.value'));pg.screenshot(path='/tmp/rl1.png')
+    pg.click('[data-act=rlOk]');pg.wait_for_timeout(300)
+    print('chef MAT =',pg.evaluate("nomA(ag(svc('MAT').chef))"),'| attendu',ag)
+    pg.click('.head [data-act=rlDesigner]');pg.select_option('#rl_role','saf');pg.fill('#rl_nom','Fatou Sarr');pg.click('[data-act=rlOk]');pg.wait_for_timeout(300)
+    print('profils:',pg.evaluate("profils().map(p=>p.label).filter(l=>/Sarr|Chef de service/.test(l))"))
+    pg.screenshot(path='/tmp/rl2.png',full_page=True)
+    pg.locator('.rlc',has_text='Fatou Sarr').locator('.rlx').click();pg.click('[data-act=rlRetOk]');pg.wait_for_timeout(300)
+    print('Sarr retiré:',pg.evaluate("!DB.roles.some(x=>x.nom==='Fatou Sarr')"))
+    pg.evaluate("S.profil=profils().find(x=>x.role==='directeur');S.pTab='structure';render()");print('dir carte:',pg.locator('h2',has_text='Désignation des rôles').count(),'superadmin désignable:',pg.locator('#rl_role option[value=superadmin]').count())
+    pg.click('.head [data-act=rlDesigner]');print('options dir:',pg.eval_on_selector_all('#rl_role option','l=>l.map(o=>o.value)'))
+    print('erreurs',errs);b.close()
