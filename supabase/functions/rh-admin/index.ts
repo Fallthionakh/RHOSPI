@@ -10,7 +10,7 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 const refus = (message: string) => json({ ok: false, error: message });
 const ROLES = ["superadmin", "directeur", "saf", "rh", "chef", "major", "agent"];
-const GESTION = ["superadmin", "directeur", "rh"];
+const GESTION = ["superadmin", "directeur", "rh", "saf"];
 const AVEC_AGENT = ["chef", "major", "agent"];
 
 Deno.serve(async (req: Request) => {
@@ -34,7 +34,7 @@ Deno.serve(async (req: Request) => {
     const action = String(b.action || "");
     const role = String(b.role || "");
     const agentId = b.agent_id ? String(b.agent_id) : null;
-    const peutRole = (r: string) => ROLES.includes(r) && (r !== "superadmin" || me.role === "superadmin");
+    const peutRole = (r: string) => ROLES.includes(r) && (r !== "superadmin" || me.role === "superadmin") && (r !== "directeur" || ["superadmin", "directeur"].includes(me.role));
 
     if (action === "creer") {
       const email = String(b.email || "").trim().toLowerCase();

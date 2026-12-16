@@ -2,7 +2,7 @@
 const migrateRoles=migrate;migrate=function(db){const r=migrateRoles(db)||db;r.roles=r.roles||[];return r};
 const RL_INFO={superadmin:['Toutes les structures','Crée les structures ; accès à tout'],directeur:['Sa structure','Paramétrage de la structure et comptes d\'accès'],rh:['Sa structure','Paramétrage de la structure et comptes d\'accès'],saf:['Les services de sa structure','Paramétrage des services'],chef:['Son service','Paramétrage de son service'],major:['Son service','Paramétrage de son service'],agent:['Son compte','Identité, photo, mot de passe']};
 const RL_ORDRE=['superadmin','directeur','rh','saf','chef','major','agent'];
-const rlPeut=()=>CL?CL_GESTION.includes(CL.profil.role):['superadmin','directeur','rh'].includes(S.profil.role);
+const rlPeut=()=>CL?CL_GESTION.includes(CL.profil.role):['superadmin','directeur','rh','saf'].includes(S.profil.role);
 const rlRoles=()=>RL_ORDRE.filter(r=>r!=='superadmin'||(CL?CL.profil.role:S.profil.role)==='superadmin');
 /* Titulaires : comptes en ligne, sinon désignations enregistrées + chefs et majors des services */
 function rlTitulaires(r){const L=[];
