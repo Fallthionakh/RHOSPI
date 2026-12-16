@@ -2238,6 +2238,7 @@ async function clDemarrer(){
  let ms;try{ms=await clApi('/rest/v1/rh_membres?select=org_id,role,agent_id,nom,rh_orgs(nom)&actif=is.true&user_id=eq.'+CL.sess.uid);lsSet('rhospi.acces.'+CL.sess.uid,JSON.stringify(ms))}
  catch(e){if(e.auth){CL.sess=null;lsDel('rhospi.sess');return clLoginEcran('Votre session a expiré : reconnectez-vous.')}if(!e.reseau)throw e;try{ms=JSON.parse(lsGet('rhospi.acces.'+CL.sess.uid)||'null')}catch(x){}if(!ms)return clEcran(`<p>Pas de connexion au serveur.</p><button class="btn" data-act="clRetry">Réessayer</button>`);CL.horsLigne=true}
  if(!ms.length)return clEcran(`<h2>Aucun accès</h2><p>Votre compte (${esc(CL.sess.email)}) n'est rattaché à aucune organisation. Demandez à la direction ou au service des ressources humaines de vous donner un accès.</p><button class="btn g" data-act="clLogout">Se déconnecter</button>`);
+ if(ms.some(m=>m.role==='superadmin')&&!CL.horsLigne){try{const toutes=await clApi('/rest/v1/rh_orgs?select=id,nom&order=nom');toutes.forEach(o=>{if(!ms.some(m=>m.org_id===o.id))ms.push({org_id:o.id,role:'superadmin',agent_id:null,nom:'',rh_orgs:{nom:o.nom}})})}catch(e){}}
  CL.orgs=ms.map(m=>({id:m.org_id,nom:(m.rh_orgs&&m.rh_orgs.nom)||m.org_id,role:m.role,agentId:m.agent_id,nom2:m.nom}));
  const pref=lsGet('rhospi.org'),me=CL.orgs.find(o=>o.id===pref)||CL.orgs[0];CL.org=me.id;CL.me=me;ORG_ACTIVE=me.id;
  const c=await clCacheLire();DB=c&&c.db?c.db:{};CL.cur=c&&c.cur||null;CL.pend=new Map(c&&c.pend||[]);CL.last=clRows(DB);
@@ -3222,7 +3223,7 @@ migrate=function(db){migrateAG(db);try{if(!(typeof CL!=='undefined'&&CL)&&!db.de
 
 ACT.agPasses=()=>{S.agPasses=!S.agPasses;render()};
 /* ============ Mise à jour : prévenir quand une nouvelle version est en ligne ============ */
-const RH_VERSION='20261215172055';
+const RH_VERSION='20261216092945';
 (function(){if(typeof window==='undefined'||!/^https?:/.test(location.protocol)||RH_VERSION.startsWith('__'))return;let vu=false;
  const verif=()=>fetch('version.txt?'+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(v=>{v=(v||'').trim();if(v&&v!==RH_VERSION&&!vu){vu=true;const b=document.createElement('div');b.className='majbar';b.innerHTML='<span>Une nouvelle version de SENHOP RH est disponible.</span><button class="btn s" type="button">Mettre à jour</button>';b.querySelector('button').onclick=()=>location.reload();document.body.appendChild(b)}}).catch(()=>{});
  setTimeout(verif,4000);setInterval(verif,180000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)verif()});
@@ -3524,7 +3525,7 @@ function rlCarte(){if(CL&&CL.ready&&CL.membres===null){CL.membres=undefined;clMe
  const rows=RL_ORDRE.map(r=>{const T=rlTitulaires(r),n=T.length;const chips=r==='agent'?`<span class="sub">${CL?n+' compte(s) agent':'Tous les agents ayant un compte'}</span>`:n?T.map(t=>`<span class="rlc${t.actif?'':' off'}"><b>${esc(t.nom)}</b>${t.sub?`<small>${esc(t.sub)}</small>`:''}${p&&!t.moi&&(r!=='superadmin'||(CL?CL.profil.role:S.profil.role)==='superadmin')?`<button class="rlx" data-act="rlRetirer" data-k="${esc(t.k)}" data-r="${r}" title="Retirer ce rôle" aria-label="Retirer le rôle de ${esc(t.nom)}">✕</button>`:''}</span>`).join(''):'<span class="pill warn">non désigné</span>';
   return`<tr><td><b>${ROLES[r].nom}</b></td><td>${RL_INFO[r][0]}</td><td>${RL_INFO[r][1]}</td><td><div class="rlw">${chips}</div></td><td>${p&&rlRoles().includes(r)?`<button class="btn g s" data-act="rlDesigner" data-r="${r}">${r==='agent'?'Créer un accès':'Désigner'}</button>`:'—'}</td></tr>`});
  return`<div class="card"><div class="head" style="margin-bottom:10px"><h2>Désignation des rôles</h2><span class="sp"></span>${p?'<button class="btn s" data-act="rlDesigner">+ Désigner une personne</button>':''}</div>
- <div class="sub" style="margin-bottom:10px">Le rôle décide de ce que la personne voit et peut faire. Le chef de service et le major sont rattachés à un service précis.</div>
+ <div class="sub" style="margin-bottom:10px">Le rôle décide de ce que la personne voit et peut faire. Le chef de service et le major sont rattachés à un service précis. Chaque personne n'appartient qu'à une seule structure ; seul le super administrateur a accès à toutes.</div>
  ${CL&&CL.membres===undefined?'<p class="sub">Chargement…</p>':table(['Rôle','Accès','Paramètres','Titulaire(s)','Action'],rows)}</div>`}
 ACT.rlDesigner=d=>{const r=d.r||'directeur',R=rlRoles();
  modal('Désigner une personne',`<div class="form"><label class="field">Rôle<select id="rl_role" data-chg="rlRole">${opt(R,r,x=>[x,ROLES[x].nom])}</select></label>

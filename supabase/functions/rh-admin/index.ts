@@ -25,7 +25,11 @@ Deno.serve(async (req: Request) => {
     if (whoErr || !who?.user) return json({ ok: false, error: "Session expirée : reconnectez-vous." }, 401);
     const b = await req.json().catch(() => ({}));
     const org = String(b.org || "");
-    const { data: me } = await admin.from("rh_membres").select("role").eq("user_id", who.user.id).eq("org_id", org).eq("actif", true).maybeSingle();
+    const { data: mbr } = await admin.from("rh_membres").select("role").eq("user_id", who.user.id).eq("org_id", org).eq("actif", true).maybeSingle();
+    // Le super administrateur a accès à toutes les structures, même sans y être inscrit.
+    const { data: sa } = await admin.from("rh_membres").select("user_id").eq("user_id", who.user.id).eq("role", "superadmin").eq("actif", true).limit(1);
+    const { data: orgOk } = await admin.from("rh_orgs").select("id").eq("id", org).maybeSingle();
+    const me = sa?.length && orgOk ? { role: "superadmin" } : mbr;
     if (!me || !GESTION.includes(me.role)) return json({ ok: false, error: "Réservé à la direction et aux ressources humaines." }, 403);
     const action = String(b.action || "");
     const role = String(b.role || "");
@@ -59,6 +63,15 @@ Deno.serve(async (req: Request) => {
         existant = true;
       }
       if (!existant && password.length < 8) { await admin.auth.admin.deleteUser(userId!); return refus("Mot de passe : 8 caractères au minimum."); }
+      // Une personne n'appartient qu'à une seule structure (sauf le super administrateur).
+      if (existant) {
+        const { data: autres } = await admin.from("rh_membres").select("org_id, role, rh_orgs(nom)").eq("user_id", userId).neq("org_id", org);
+        const bloque = (autres || []).find((m) => m.role !== "superadmin" || role !== "superadmin");
+        if (bloque) {
+          const nomOrg = (bloque as { rh_orgs?: { nom?: string } }).rh_orgs?.nom || bloque.org_id;
+          return refus(`Cette personne appartient déjà à la structure « ${nomOrg} ». Une personne ne peut appartenir qu'à une seule structure.`);
+        }
+      }
       const { data: deja } = await admin.from("rh_membres").select("user_id").eq("user_id", userId).eq("org_id", org).maybeSingle();
       if (deja) return refus("Cette personne a déjà un accès à cette organisation.");
       const { error: pErr } = await admin.from("rh_membres").insert({ user_id: userId, org_id: org, role, agent_id: agentId, nom, email });
